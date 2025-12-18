@@ -1,0 +1,108 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./portfolio.db"
+}
+
+// Tipos de ativos
+model Asset {
+  id          Int       @id @default(autoincrement())
+  ticker      String    @unique
+  name        String
+  assetType   String    @map("asset_type")
+  sector      String?
+  currency    String    @default("BRL")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  
+  transactions  Transaction[]
+  dividends     Dividend[]
+  currentPrice  CurrentPrice?
+  
+  @@map("assets")
+}
+
+// Transações de compra e venda
+model Transaction {
+  id              Int       @id @default(autoincrement())
+  assetId         Int       @map("asset_id")
+  transactionType String    @map("transaction_type") // BUY, SELL
+  quantity        Float
+  unitPrice       Float     @map("unit_price")
+  totalValue      Float     @map("total_value")
+  fees            Float     @default(0)
+  transactionDate DateTime  @map("transaction_date")
+  broker          String?
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  taxes Tax[]
+  
+  @@map("transactions")
+}
+
+// Dividendos e proventos
+model Dividend {
+  id              Int       @id @default(autoincrement())
+  assetId         Int       @map("asset_id")
+  dividendType    String    @map("dividend_type") // DIVIDENDO, JCP, RENDIMENTO
+  valuePerShare   Float     @map("value_per_share")
+  totalValue      Float     @map("total_value")
+  paymentDate     DateTime  @map("payment_date")
+  exDate          DateTime? @map("ex_date")
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  @@map("dividends")
+}
+
+// Impostos calculados
+model Tax {
+  id              Int       @id @default(autoincrement())
+  transactionId   Int       @map("transaction_id")
+  taxType         String    @map("tax_type") // SWING_TRADE, DAY_TRADE, FII, ETF, BDR
+  taxableProfit   Float     @map("taxable_profit")
+  taxRate         Float     @map("tax_rate")
+  taxAmount       Float     @map("tax_amount")
+  isExempt        Boolean   @default(false) @map("is_exempt")
+  exemptionReason String?   @map("exemption_reason")
+  referenceMonth  String    @map("reference_month") // Format: YYYY-MM
+  createdAt       DateTime  @default(now()) @map("created_at")
+  
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  
+  @@map("taxes")
+}
+
+// Cache de preços atuais
+model CurrentPrice {
+  id          Int       @id @default(autoincrement())
+  assetId     Int       @unique @map("asset_id")
+  price       Float
+  lastUpdated DateTime  @default(now()) @map("last_updated")
+  
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  @@map("current_prices")
+}
+
+// Prejuízos acumulados para compensação
+model AccumulatedLoss {
+  id        Int     @id @default(autoincrement())
+  lossType  String  @map("loss_type") // SWING_TRADE, DAY_TRADE
+  amount    Float
+  year      Int
+  month     Int
+  
+  @@unique([lossType, year, month])
+  @@map("accumulated_losses")
+}
